@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SalesOrderStatus {
+  CRIADA
+  PLANEJADA
+  AGENDADA
+  EM_TRANSPORTE
+  ENTREGUE
+}
+
+enum AuditAction {
+  SALES_ORDER_CREATED
+  STATUS_CHANGED
+  SCHEDULE_CHANGED
+  TRANSPORT_CHANGED
+}
+
+model Client {
+  id                 String          @id @default(uuid())
+  name               String
+  document           String          @unique
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  authorizedTypes    TransportType[] @relation("AuthorizedTransports")
+  salesOrders        SalesOrder[]
+}
+
+model TransportType {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  clients     Client[]     @relation("AuthorizedTransports")
+  salesOrders SalesOrder[]
+}
+
+model Item {
+  id              String          @id @default(uuid())
+  sku             String          @unique
+  name            String
+  description     String?
+  unitOfMeasure   String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  salesOrderItems SalesOrderItem[]
+}
+
+model SalesOrder {
+  id              String             @id @default(uuid())
+  clientId        String
+  transportTypeId String
+  status          SalesOrderStatus   @default(CRIADA)
+  deliveryDate    DateTime?
+  deliveryWindow  String?
+  scheduledAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  client          Client             @relation(fields: [clientId], references: [id])
+  transportType   TransportType      @relation(fields: [transportTypeId], references: [id])
+  items           SalesOrderItem[]
+  auditEvents     AuditEvent[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([transportTypeId])
+  @@index([createdAt])
+}
+
+model SalesOrderItem {
+  id           String     @id @default(uuid())
+  salesOrderId String
+  itemId       String
+  quantity     Decimal    @db.Decimal(12, 3)
+  salesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  item         Item       @relation(fields: [itemId], references: [id])
+
+  @@unique([salesOrderId, itemId])
+}
+
+model AuditEvent {
+  id           String      @id @default(uuid())
+  action       AuditAction
+  entity       String
+  entityId     String
+  previousData Json?
+  nextData     Json?
+  createdAt    DateTime    @default(now())
+  salesOrderId String?
+  salesOrder   SalesOrder? @relation(fields: [salesOrderId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
